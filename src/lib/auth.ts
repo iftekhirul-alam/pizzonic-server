@@ -4,6 +4,7 @@ import { admin } from "better-auth/plugins"
 
 import { env } from "@/lib/env"
 import { mongoClient } from "@/lib/mongo-client"
+import { roles } from "@/lib/roles"
 
 /**
  * Only register Google when both credentials exist, so email/password keeps
@@ -47,7 +48,13 @@ export const auth = betterAuth({
   },
 
   // Adds `role` / `banned` to the user document plus the admin-only endpoints.
-  plugins: [admin()],
+  // New sign-ups become customers; admins can promote them to vendor/admin.
+  plugins: [
+    admin({
+      defaultRole: "customer",
+      roles,
+    }),
+  ],
 })
 
 export type Session = typeof auth.$Infer.Session

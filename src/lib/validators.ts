@@ -77,5 +77,20 @@ export const pizzaListQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
 })
 
+/**
+ * A customer applies to become a vendor. These fields become the first version
+ * of the restaurant profile, so the admin can judge a real request.
+ */
+export const vendorApplicationCreateSchema = z.object({
+  restaurantName: z.string().trim().min(2).max(80),
+  description: z.string().trim().max(1000).default(""),
+  address: z.string().trim().min(5).max(200),
+  phone: z.string().trim().min(7).max(30),
+})
+
+export const vendorApplicationReviewSchema = z.object({
+  status: z.enum(["approved", "rejected"]),
+})
+
 export type CategoryUpdateInput = z.infer<typeof categoryUpdateSchema>
 export type PizzaUpdateInput = z.infer<typeof pizzaUpdateSchema>
