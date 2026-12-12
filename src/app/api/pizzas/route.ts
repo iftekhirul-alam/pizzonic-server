@@ -39,13 +39,15 @@ export async function GET(request: Request) {
       parsed.data
     const filter: QueryFilter<typeof Pizza> = {}
 
+    let ownedVendorId: string | undefined
     if (mine === "true") {
       const guard = await requireRole(request, ["vendor"])
       if ("response" in guard) {
         return guard.response
       }
 
-      filter.vendorId = guard.session.user.id
+      ownedVendorId = guard.session.user.id
+      filter.vendorId = ownedVendorId
     }
 
     if (search) {
@@ -64,7 +66,11 @@ export async function GET(request: Request) {
         plan: "premium",
       })
 
-      filter.vendorId = { $in: premiumVendorIds }
+      filter.vendorId = ownedVendorId
+        ? premiumVendorIds.includes(ownedVendorId)
+          ? ownedVendorId
+          : { $in: [] }
+        : { $in: premiumVendorIds }
       filter.isAvailable = true
     }
 

@@ -86,10 +86,26 @@ export const pizzaListQuerySchema = z.object({
  * of the restaurant profile, so the admin can judge a real request.
  */
 export const vendorApplicationCreateSchema = z.object({
-  restaurantName: z.string().trim().min(2).max(80),
-  description: z.string().trim().max(1000).default(""),
-  address: z.string().trim().min(5).max(200),
-  phone: z.string().trim().min(7).max(30),
+  restaurantName: z
+    .string()
+    .trim()
+    .min(2, "Restaurant name must be at least 2 characters")
+    .max(80, "Restaurant name must be 80 characters or fewer"),
+  description: z
+    .string()
+    .trim()
+    .max(1000, "Description must be 1000 characters or fewer")
+    .default(""),
+  address: z
+    .string()
+    .trim()
+    .min(3, "Address must be at least 3 characters")
+    .max(200, "Address must be 200 characters or fewer"),
+  phone: z
+    .string()
+    .trim()
+    .min(5, "Phone number must be at least 5 characters")
+    .max(30, "Phone number must be 30 characters or fewer"),
 })
 
 export const vendorApplicationReviewSchema = z.object({

@@ -102,6 +102,8 @@ export async function POST(request: Request) {
     if (existing) {
       existing.set({
         ...parsed.data,
+        applicantName: guard.session.user.name,
+        applicantEmail: guard.session.user.email,
         status: "pending",
         reviewedBy: null,
         reviewedAt: null,
