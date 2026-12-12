@@ -89,7 +89,13 @@ export async function POST(request: Request) {
       return conflict("You already have an application under review")
     }
 
-    if (existing?.status === "approved") {
+    // A previously approved application only blocks re-submission while the
+    // account still holds the vendor role. If an admin closed the restaurant,
+    // the customer can apply again.
+    if (
+      existing?.status === "approved" &&
+      parseRoles(guard.session.user.role).includes("vendor")
+    ) {
       return conflict("Your vendor account has already been approved")
     }
 

@@ -112,5 +112,43 @@ export const subscriptionUpdateSchema = z.object({
   action: z.enum(["upgrade", "cancel"]),
 })
 
+const deliveryDateSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Use the YYYY-MM-DD format")
+
+export const orderCreateSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        pizzaId: objectIdSchema,
+        quantity: z.coerce.number().int().min(1).max(20).default(1),
+      })
+    )
+    .min(1)
+    .max(20),
+  deliveryDate: deliveryDateSchema,
+  address: z.string().trim().min(5).max(200),
+  phone: z.string().trim().max(30).default(""),
+  notes: z.string().trim().max(500).default(""),
+})
+
+export const orderActionSchema = z.object({
+  action: z.enum(["accept", "reject", "prepare", "dispatch", "deliver", "cancel"]),
+})
+
+/**
+ * Admin user controls. Role promotion to vendor stays in the application flow;
+ * this only covers suspending an account and closing a restaurant.
+ */
+export const adminUserActionSchema = z.object({
+  action: z.enum(["ban", "unban", "demote"]),
+})
+
+export const userSearchSchema = z.object({
+  search: z.string().trim().max(120).optional(),
+  role: z.enum(["customer", "vendor", "admin"]).optional(),
+})
+
 export type CategoryUpdateInput = z.infer<typeof categoryUpdateSchema>
 export type PizzaUpdateInput = z.infer<typeof pizzaUpdateSchema>
