@@ -6,12 +6,20 @@
     "dev": "next dev -p 8000",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "make-admin": "tsx --env-file=.env.local scripts/make-admin.ts",
+    "seed": "tsx --env-file=.env.local scripts/seed.ts"
   },
   "dependencies": {
+    "@better-auth/mongo-adapter": "^1.7.30",
+    "better-auth": "^1.7.30",
+    "mongodb": "^7.10.0",
+    "mongoose": "^9.13.4",
     "next": "16.5.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^20",
@@ -20,6 +28,7 @@
     "babel-plugin-react-compiler": "1.0.0",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
+    "tsx": "^4.23.15",
     "typescript": "^5"
   }
 }

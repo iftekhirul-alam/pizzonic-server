@@ -1,0 +1,42 @@
+import { z } from "zod"
+
+/**
+ * Fail fast and loudly on a missing or malformed environment.
+ * The alternative is a cryptic `undefined` deep inside the auth or db layer.
+ */
+const envSchema = z.object({
+  MONGODB_URI: z
+    .string()
+    .min(1, "MONGODB_URI is required")
+    .refine((value) => value.startsWith("mongodb"), {
+      message: "MONGODB_URI must start with mongodb:// or mongodb+srv://",
+    }),
+  MONGODB_DB: z.string().min(1).optional(),
+  BETTER_AUTH_SECRET: z
+    .string()
+    .min(32, "BETTER_AUTH_SECRET must be at least 32 characters"),
+  BETTER_AUTH_URL: z.url().default("http://localhost:8000"),
+  CLIENT_ORIGINS: z
+    .string()
+    .default("http://localhost:3000")
+    .transform((value) =>
+      value
+        .split(",")
+        .map((origin) => origin.trim())
+        .filter(Boolean)
+    ),
+})
+
+const parsed = envSchema.safeParse(process.env)
+
+if (!parsed.success) {
+  const details = parsed.error.issues
+    .map((issue) => `  - ${issue.path.map(String).join(".")}: ${issue.message}`)
+    .join("\n")
+
+  throw new Error(
+    `Invalid environment variables:\n${details}\n\nCopy .env.example to .env.local and fill in the missing values.`
+  )
+}
+
+export const env = parsed.data

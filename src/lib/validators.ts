@@ -1,0 +1,81 @@
+import { z } from "zod"
+
+const slugSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(60)
+  .regex(
+    /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+    "Use lowercase letters, numbers and single dashes"
+  )
+
+/** An empty string means "no image yet"; otherwise it must be an absolute URL. */
+const imageUrlSchema = z.union([z.url(), z.literal("")])
+
+const objectIdSchema = z
+  .string()
+  .regex(/^[a-f\d]{24}$/i, "Provide a valid category id")
+
+export const categoryCreateSchema = z.object({
+  name: z.string().trim().min(2).max(60),
+  slug: slugSchema.optional(),
+  description: z.string().trim().max(500).default(""),
+  imageUrl: imageUrlSchema.default(""),
+  sortOrder: z.coerce.number().int().min(0).default(0),
+  isActive: z.boolean().default(true),
+})
+
+/**
+ * Update schemas deliberately avoid `.partial()` on the create schema: the
+ * create schema carries defaults, and defaults would silently overwrite fields
+ * the client did not send.
+ */
+export const categoryUpdateSchema = z.object({
+  name: z.string().trim().min(2).max(60).optional(),
+  slug: slugSchema.optional(),
+  description: z.string().trim().max(500).optional(),
+  imageUrl: imageUrlSchema.optional(),
+  sortOrder: z.coerce.number().int().min(0).optional(),
+  isActive: z.boolean().optional(),
+})
+
+export const pizzaCreateSchema = z.object({
+  name: z.string().trim().min(2).max(80),
+  slug: slugSchema.optional(),
+  description: z.string().trim().max(1000).default(""),
+  imageUrl: imageUrlSchema.default(""),
+  price: z.coerce.number().min(0).max(1000),
+  categoryId: objectIdSchema,
+  ingredients: z
+    .array(z.string().trim().min(1).max(40))
+    .max(20)
+    .default([]),
+  isAvailable: z.boolean().default(true),
+  isVegetarian: z.boolean().default(false),
+  isSpicy: z.boolean().default(false),
+})
+
+export const pizzaUpdateSchema = z.object({
+  name: z.string().trim().min(2).max(80).optional(),
+  slug: slugSchema.optional(),
+  description: z.string().trim().max(1000).optional(),
+  imageUrl: imageUrlSchema.optional(),
+  price: z.coerce.number().min(0).max(1000).optional(),
+  categoryId: objectIdSchema.optional(),
+  ingredients: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+  isAvailable: z.boolean().optional(),
+  isVegetarian: z.boolean().optional(),
+  isSpicy: z.boolean().optional(),
+})
+
+export const pizzaListQuerySchema = z.object({
+  search: z.string().trim().max(80).optional(),
+  category: z.string().trim().max(60).optional(),
+  available: z.enum(["true", "false"]).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+})
+
+export type CategoryUpdateInput = z.infer<typeof categoryUpdateSchema>
+export type PizzaUpdateInput = z.infer<typeof pizzaUpdateSchema>
