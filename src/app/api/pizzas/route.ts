@@ -4,19 +4,24 @@ import {
   badRequest,
   conflict,
   created,
+  fail,
   handleUnexpected,
   notFound,
   okList,
   readJsonBody,
   validationError,
 } from "@/lib/api"
-import { requireAdmin } from "@/lib/auth-guard"
+import { parseRoles, requireRole, requireVendorOrAdmin } from "@/lib/auth-guard"
 import { connectToDatabase } from "@/lib/db"
+import { withVendorInfo } from "@/lib/pizza-json"
+import { menuLimitFor, FREE_MENU_LIMIT } from "@/lib/plans"
 import { escapeRegex, isObjectId } from "@/lib/query"
 import { toSlug } from "@/lib/slug"
+import { ensureVendorProfile } from "@/lib/vendor"
 import { pizzaCreateSchema, pizzaListQuerySchema } from "@/lib/validators"
 import { Category } from "@/models/category"
 import { Pizza } from "@/models/pizza"
+import { VendorProfile } from "@/models/vendor-profile"
 
 export async function GET(request: Request) {
   try {
@@ -30,8 +35,18 @@ export async function GET(request: Request) {
       return validationError(parsed.error.issues)
     }
 
-    const { search, category, available, page, limit } = parsed.data
+    const { search, category, available, mine, featured, page, limit } =
+      parsed.data
     const filter: QueryFilter<typeof Pizza> = {}
+
+    if (mine === "true") {
+      const guard = await requireRole(request, ["vendor"])
+      if ("response" in guard) {
+        return guard.response
+      }
+
+      filter.vendorId = guard.session.user.id
+    }
 
     if (search) {
       const pattern = new RegExp(escapeRegex(search), "i")
@@ -40,6 +55,17 @@ export async function GET(request: Request) {
 
     if (available) {
       filter.isAvailable = available === "true"
+    }
+
+    if (featured === "true") {
+      // Homepage placement is a Premium benefit, so only pizzas owned by
+      // Premium vendors qualify — and only when they are actually on sale.
+      const premiumVendorIds = await VendorProfile.distinct("userId", {
+        plan: "premium",
+      })
+
+      filter.vendorId = { $in: premiumVendorIds }
+      filter.isAvailable = true
     }
 
     if (category) {
@@ -63,7 +89,7 @@ export async function GET(request: Request) {
       Pizza.countDocuments(filter),
     ])
 
-    return okList(pizzas, {
+    return okList(await withVendorInfo(pizzas), {
       page,
       limit,
       total,
@@ -74,14 +100,56 @@ export async function GET(request: Request) {
   }
 }
 
+/**
+ * A vendor's own items must be globally unique by slug (that is how the detail
+ * endpoint resolves them), so a name clash gets a suffix instead of an error.
+ */
+async function uniqueSlug(base: string, suffix: string) {
+  if (!(await Pizza.exists({ slug: base }))) {
+    return base
+  }
+
+  const candidate = `${base}-${suffix}`
+  let slug = candidate
+  let counter = 2
+
+  while (await Pizza.exists({ slug })) {
+    slug = `${candidate}-${counter}`
+    counter += 1
+  }
+
+  return slug
+}
+
 export async function POST(request: Request) {
   try {
-    const guard = await requireAdmin(request)
+    const guard = await requireVendorOrAdmin(request)
     if ("response" in guard) {
       return guard.response
     }
 
     await connectToDatabase()
+
+    const roles = parseRoles(guard.session.user.role)
+    const isAdmin = roles.includes("admin")
+    let vendorId: string | null = null
+
+    if (!isAdmin) {
+      vendorId = guard.session.user.id
+
+      const profile = await ensureVendorProfile(guard.session.user)
+      const limit = menuLimitFor(profile.plan)
+
+      if (limit !== null) {
+        const owned = await Pizza.countDocuments({ vendorId })
+        if (owned >= limit) {
+          return fail(
+            403,
+            `The Free plan allows ${FREE_MENU_LIMIT} menu items. Upgrade to Premium for an unlimited menu.`
+          )
+        }
+      }
+    }
 
     const body = await readJsonBody(request)
     if (!body) {
@@ -98,19 +166,23 @@ export async function POST(request: Request) {
       return badRequest("The selected category does not exist")
     }
 
-    const slug = parsed.data.slug ?? toSlug(parsed.data.name)
+    let slug = parsed.data.slug ?? toSlug(parsed.data.name)
     if (!slug) {
       return badRequest("Could not build a slug from the name; send one explicitly")
     }
 
-    if (await Pizza.exists({ slug })) {
+    if (!parsed.data.slug && vendorId) {
+      slug = await uniqueSlug(slug, vendorId.slice(-6).toLowerCase())
+    } else if (await Pizza.exists({ slug })) {
       return conflict(`A pizza with slug "${slug}" already exists`)
     }
 
-    const pizza = await Pizza.create({ ...parsed.data, slug })
+    const pizza = await Pizza.create({ ...parsed.data, slug, vendorId })
     await pizza.populate("category", "name slug")
 
-    return created(pizza)
+    const [data] = await withVendorInfo([pizza])
+
+    return created(data)
   } catch (error) {
     return handleUnexpected(error)
   }

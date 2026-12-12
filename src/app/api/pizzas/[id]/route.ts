@@ -1,14 +1,16 @@
 import {
   badRequest,
   conflict,
+  fail,
   handleUnexpected,
   notFound,
   ok,
   readJsonBody,
   validationError,
 } from "@/lib/api"
-import { requireAdmin } from "@/lib/auth-guard"
+import { parseRoles, requireVendorOrAdmin } from "@/lib/auth-guard"
 import { connectToDatabase } from "@/lib/db"
+import { withVendorInfo } from "@/lib/pizza-json"
 import { isObjectId } from "@/lib/query"
 import { pizzaUpdateSchema, type PizzaUpdateInput } from "@/lib/validators"
 import { Category } from "@/models/category"
@@ -34,15 +36,26 @@ export async function GET(_request: Request, { params }: Context) {
       return notFound("Pizza")
     }
 
-    return ok(pizza)
+    const [data] = await withVendorInfo([pizza])
+
+    return ok(data)
   } catch (error) {
     return handleUnexpected(error)
   }
 }
 
+/** Admins may edit any pizza; a vendor only the items their restaurant owns. */
+function canManage(
+  role: string | null | undefined,
+  vendorId: string | null | undefined,
+  userId: string
+) {
+  return parseRoles(role).includes("admin") || vendorId === userId
+}
+
 export async function PATCH(request: Request, { params }: Context) {
   try {
-    const guard = await requireAdmin(request)
+    const guard = await requireVendorOrAdmin(request)
     if ("response" in guard) {
       return guard.response
     }
@@ -53,6 +66,10 @@ export async function PATCH(request: Request, { params }: Context) {
     const pizza = await findPizza(id)
     if (!pizza) {
       return notFound("Pizza")
+    }
+
+    if (!canManage(guard.session.user.role, pizza.vendorId, guard.session.user.id)) {
+      return fail(403, "You can only edit your own menu items")
     }
 
     const body = await readJsonBody(request)
@@ -90,7 +107,9 @@ export async function PATCH(request: Request, { params }: Context) {
     await pizza.save()
     await pizza.populate("category", "name slug")
 
-    return ok(pizza)
+    const [data] = await withVendorInfo([pizza])
+
+    return ok(data)
   } catch (error) {
     return handleUnexpected(error)
   }
@@ -98,7 +117,7 @@ export async function PATCH(request: Request, { params }: Context) {
 
 export async function DELETE(request: Request, { params }: Context) {
   try {
-    const guard = await requireAdmin(request)
+    const guard = await requireVendorOrAdmin(request)
     if ("response" in guard) {
       return guard.response
     }
@@ -109,6 +128,10 @@ export async function DELETE(request: Request, { params }: Context) {
     const pizza = await findPizza(id)
     if (!pizza) {
       return notFound("Pizza")
+    }
+
+    if (!canManage(guard.session.user.role, pizza.vendorId, guard.session.user.id)) {
+      return fail(403, "You can only delete your own menu items")
     }
 
     await pizza.deleteOne()

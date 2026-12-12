@@ -46,6 +46,15 @@ const pizzaSchema = new Schema(
       required: true,
       index: true,
     },
+    /**
+     * The vendor that owns this pizza. `null` means it belongs to the house
+     * menu (seeded or admin-created).
+     */
+    vendorId: {
+      type: String,
+      default: null,
+      index: true,
+    },
     ingredients: {
       type: [String],
       default: [],

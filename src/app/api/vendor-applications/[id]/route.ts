@@ -12,6 +12,7 @@ import {
 import { connectToDatabase } from "@/lib/db"
 import { vendorApplicationReviewSchema } from "@/lib/validators"
 import { VendorApplication } from "@/models/vendor-application"
+import { VendorProfile } from "@/models/vendor-profile"
 
 type Context = { params: Promise<{ id: string }> }
 
@@ -60,6 +61,25 @@ export async function PATCH(request: Request, { params }: Context) {
         body: { userId: application.userId, role: "vendor" },
         headers: request.headers,
       })
+
+      // The application data is the first version of the restaurant profile.
+      // `$setOnInsert` means an existing plan is never reset if approval is
+      // repeated for an account that already has one.
+      await VendorProfile.updateOne(
+        { userId: application.userId },
+        {
+          $setOnInsert: {
+            userId: application.userId,
+            restaurantName: application.restaurantName,
+            description: application.description,
+            address: application.address,
+            phone: application.phone,
+            plan: "free",
+            premiumSince: null,
+          },
+        },
+        { upsert: true }
+      )
     }
 
     application.set({

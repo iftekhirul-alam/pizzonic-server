@@ -73,6 +73,10 @@ export const pizzaListQuerySchema = z.object({
   search: z.string().trim().max(80).optional(),
   category: z.string().trim().max(60).optional(),
   available: z.enum(["true", "false"]).optional(),
+  /** `true` returns only the signed-in vendor's own pizzas. */
+  mine: z.enum(["true", "false"]).optional(),
+  /** `true` returns pizzas promoted by Premium vendors (homepage placement). */
+  featured: z.enum(["true", "false"]).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 })
@@ -90,6 +94,22 @@ export const vendorApplicationCreateSchema = z.object({
 
 export const vendorApplicationReviewSchema = z.object({
   status: z.enum(["approved", "rejected"]),
+})
+
+export const vendorProfileUpdateSchema = z.object({
+  restaurantName: z.string().trim().min(2).max(80).optional(),
+  description: z.string().trim().max(1000).optional(),
+  address: z.string().trim().max(200).optional(),
+  phone: z.string().trim().max(30).optional(),
+})
+
+/**
+ * Payment is out of scope for this project, so upgrading is an explicit
+ * request rather than a checkout flow. A real integration would create a
+ * Stripe subscription here and flip the plan from a webhook instead.
+ */
+export const subscriptionUpdateSchema = z.object({
+  action: z.enum(["upgrade", "cancel"]),
 })
 
 export type CategoryUpdateInput = z.infer<typeof categoryUpdateSchema>
