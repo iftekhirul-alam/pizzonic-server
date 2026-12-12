@@ -1,5 +1,12 @@
 import { z } from "zod"
 
+/** Treat an empty env var (`GOOGLE_CLIENT_ID=`) as "not configured". */
+const optionalSecret = z.preprocess(
+  (value) =>
+    typeof value === "string" && value.trim() === "" ? undefined : value,
+  z.string().min(1).optional()
+)
+
 /**
  * Fail fast and loudly on a missing or malformed environment.
  * The alternative is a cryptic `undefined` deep inside the auth or db layer.
@@ -25,6 +32,9 @@ const envSchema = z.object({
         .map((origin) => origin.trim())
         .filter(Boolean)
     ),
+  // Optional: Google login stays hidden/disabled until both are set.
+  GOOGLE_CLIENT_ID: optionalSecret,
+  GOOGLE_CLIENT_SECRET: optionalSecret,
 })
 
 const parsed = envSchema.safeParse(process.env)
