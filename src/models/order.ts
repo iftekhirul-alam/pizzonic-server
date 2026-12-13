@@ -72,6 +72,8 @@ const orderSchema = new Schema(
   }
 )
 
+orderSchema.index({ userId: 1, deliveryDate: 1, status: 1 })
+
 export type OrderDoc = InferSchemaType<typeof orderSchema>
 
 export const Order =

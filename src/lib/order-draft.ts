@@ -1,5 +1,7 @@
-import { badRequest, fail, readJsonBody, validationError } from "@/lib/api"
+import { badRequest, conflict, fail, readJsonBody, validationError } from "@/lib/api"
+import { ACTIVE_ORDER_STATUSES } from "@/lib/orders"
 import { orderCreateSchema } from "@/lib/validators"
+import { Order } from "@/models/order"
 import { Pizza } from "@/models/pizza"
 
 export type OrderDraftItem = {
@@ -25,6 +27,27 @@ export type OrderDraft = {
 }
 
 type SessionUser = { id: string; name: string; email: string }
+
+/**
+ * Look up an active order by the same customer for any of the same items on
+ * the same UTC delivery day so duplicate active orders are prevented.
+ */
+async function findDuplicateActiveOrder(
+  userId: string,
+  pizzaIds: string[],
+  deliveryDate: Date
+) {
+  const dayStart = new Date(deliveryDate)
+  const dayEnd = new Date(deliveryDate)
+  dayEnd.setUTCDate(dayEnd.getUTCDate() + 1)
+
+  return Order.findOne({
+    userId,
+    status: { $in: ACTIVE_ORDER_STATUSES },
+    deliveryDate: { $gte: dayStart, $lt: dayEnd },
+    "items.pizzaId": { $in: pizzaIds },
+  }).select("items.pizzaId items.name status")
+}
 
 /**
  * Validate an incoming order request against live menu data.
@@ -92,6 +115,23 @@ export async function prepareOrderDraft(
     }
     if (pizza.vendorId === user.id) {
       return { response: fail(403, "You cannot order your own menu items") }
+    }
+  }
+
+  const duplicate = await findDuplicateActiveOrder(
+    user.id,
+    [...quantities.keys()],
+    deliveryDate
+  )
+  if (duplicate) {
+    const matchedItem = duplicate.items.find((item) =>
+      quantities.has(item.pizzaId)
+    )
+    const statusLabel = duplicate.status.replace(/_/g, " ")
+    return {
+      response: conflict(
+        `You already have an active (${statusLabel}) order for ${matchedItem?.name ?? "this item"} on ${parsed.data.deliveryDate}. Cancel it or pick another delivery date.`
+      ),
     }
   }
 

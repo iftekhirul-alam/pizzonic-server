@@ -10,6 +10,14 @@ export const ORDER_STATUSES = [
 
 export type OrderStatus = (typeof ORDER_STATUSES)[number]
 
+/** Orders that block placing another order for the same item and delivery date. */
+export const ACTIVE_ORDER_STATUSES: readonly OrderStatus[] = [
+  "pending",
+  "accepted",
+  "preparing",
+  "out_for_delivery",
+]
+
 /**
  * Who may move an order to which status.
  *
