@@ -22,32 +22,52 @@ const mongoUri: string = uri
 
 const categories = [
   {
-    name: "Classic",
+    name: "Classic Pizzas",
     slug: "classic",
-    description: "The timeless favourites, done properly.",
+    description: "Timeless Neapolitan favourites baked on blistered stone.",
     imageUrl: "",
     sortOrder: 1,
+    isActive: true,
   },
   {
-    name: "Gourmet",
-    slug: "gourmet",
-    description: "Bigger flavours and premium toppings.",
+    name: "Vegetarian Pizzas",
+    slug: "vegetarian",
+    description: "Garden-fresh vegetables, herbs and artisan cheeses.",
     imageUrl: "",
     sortOrder: 2,
+    isActive: true,
   },
   {
-    name: "Vegetarian",
-    slug: "vegetarian",
-    description: "Fresh vegetables, no meat.",
+    name: "Meat Lovers",
+    slug: "meat-lovers",
+    description: "Bold cured meats, spicy salami and smoky nduja.",
     imageUrl: "",
     sortOrder: 3,
+    isActive: true,
   },
   {
-    name: "Spicy",
-    slug: "spicy",
-    description: "For people who like a little heat.",
+    name: "Specialty / Gourmet Pizzas",
+    slug: "gourmet",
+    description: "Chef-crafted flavour pairings and premium toppings.",
     imageUrl: "",
     sortOrder: 4,
+    isActive: true,
+  },
+  {
+    name: "Sides & Appetizers",
+    slug: "sides-appetizers",
+    description: "Warm dough knots, garlic bread and shareable starters.",
+    imageUrl: "",
+    sortOrder: 5,
+    isActive: true,
+  },
+  {
+    name: "Beverages & Desserts",
+    slug: "beverages-desserts",
+    description: "Italian sodas, espresso tiramisu and sweet finishes.",
+    imageUrl: "",
+    sortOrder: 6,
+    isActive: true,
   },
 ]
 
@@ -119,7 +139,7 @@ const pizzas = [
   {
     name: "Diavola",
     slug: "diavola",
-    category: "spicy",
+    category: "meat-lovers",
     description: "Spicy salami, chilli flakes and mozzarella.",
     price: 12.5,
     ingredients: ["Tomato", "Mozzarella", "Spicy salami", "Chilli flakes"],
@@ -130,13 +150,35 @@ const pizzas = [
   {
     name: "Calabrese",
     slug: "calabrese",
-    category: "spicy",
+    category: "meat-lovers",
     description: "Nduja, roasted peppers and red onion.",
     price: 13.5,
     ingredients: ["Tomato", "Mozzarella", "Nduja", "Roasted peppers"],
     imageUrl:
       "https://images.unsplash.com/photo-1571997478779-2adcbbe9ab2f?w=800&q=80",
     isSpicy: true,
+  },
+  {
+    name: "Garlic Herb Knots",
+    slug: "garlic-herb-knots",
+    category: "sides-appetizers",
+    description: "Wood-fired dough knots brushed with roasted garlic and parsley butter.",
+    price: 6.5,
+    ingredients: ["Pizza dough", "Roasted garlic", "Parsley", "Olive oil"],
+    imageUrl:
+      "https://images.unsplash.com/photo-1573140247632-f8fd74997d5c?w=800&q=80",
+    isVegetarian: true,
+  },
+  {
+    name: "Classic Tiramisu",
+    slug: "classic-tiramisu",
+    category: "beverages-desserts",
+    description: "Espresso-soaked savoiardi layered with mascarpone cream and cocoa.",
+    price: 7.5,
+    ingredients: ["Mascarpone", "Espresso", "Savoiardi", "Cocoa"],
+    imageUrl:
+      "https://images.unsplash.com/photo-1571877227200-a0d98ea607e9?w=800&q=80",
+    isVegetarian: true,
   },
 ]
 
@@ -150,6 +192,9 @@ async function main() {
       { upsert: true, returnDocument: "after" }
     )
   }
+
+  // Hide legacy standalone "spicy" category if present from earlier seed runs.
+  await Category.updateOne({ slug: "spicy" }, { $set: { isActive: false } })
 
   const categoryIds = new Map(
     (await Category.find()).map((category) => [category.slug, category._id])
@@ -180,12 +225,12 @@ async function main() {
   }
 
   const [categoryCount, pizzaCount] = await Promise.all([
-    Category.countDocuments(),
+    Category.countDocuments({ isActive: true }),
     Pizza.countDocuments(),
   ])
 
   console.log(
-    `Seeded ${categoryCount} categories and ${pizzaCount} pizzas in "${dbName}".`
+    `Seeded ${categoryCount} active categories and ${pizzaCount} menu items in "${dbName}".`
   )
 
   await mongoose.disconnect()
