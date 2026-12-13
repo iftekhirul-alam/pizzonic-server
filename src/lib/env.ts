@@ -37,6 +37,10 @@ const envSchema = z.object({
   GOOGLE_CLIENT_SECRET: optionalSecret,
   // Optional: menu item image uploads. Without it the API explains what to add.
   IMGBB_API_KEY: optionalSecret,
+  // Optional: Stripe Checkout + webhook verification.
+  STRIPE_SECRET_KEY: optionalSecret,
+  STRIPE_WEBHOOK_SECRET: optionalSecret,
+  STRIPE_PREMIUM_PRICE_ID: optionalSecret,
 })
 
 const parsed = envSchema.safeParse(process.env)

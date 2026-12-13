@@ -7,15 +7,16 @@ import {
 } from "@/lib/api"
 import { requireRole } from "@/lib/auth-guard"
 import { connectToDatabase } from "@/lib/db"
-import { ensureVendorProfile } from "@/lib/vendor"
+import { getStripe } from "@/lib/stripe"
 import { subscriptionUpdateSchema } from "@/lib/validators"
+import { ensureVendorProfile } from "@/lib/vendor"
 
 /**
- * POST /api/vendor/subscription — switch between Free and Premium.
+ * POST /api/vendor/subscription — cancel Premium or (when Stripe is not
+ * configured) toggle plans in demo mode.
  *
- * This project has no payment processor, so the plan changes immediately. A
- * production build would create a Stripe Checkout session here and only set
- * `plan` from the verified webhook.
+ * Paid upgrades go through `POST /api/stripe/checkout/subscription` when
+ * `STRIPE_SECRET_KEY` is present.
  */
 export async function POST(request: Request) {
   try {
@@ -37,13 +38,27 @@ export async function POST(request: Request) {
     }
 
     const profile = await ensureVendorProfile(guard.session.user)
+    const stripe = getStripe()
 
     if (parsed.data.action === "upgrade") {
+      if (stripe) {
+        return badRequest(
+          "Use Stripe Checkout to upgrade to the Premium plan."
+        )
+      }
+
       profile.plan = "premium"
       profile.premiumSince ??= new Date()
     } else {
+      if (stripe && profile.stripeSubscriptionId) {
+        await stripe.subscriptions
+          .cancel(profile.stripeSubscriptionId)
+          .catch(() => null)
+      }
+
       profile.plan = "free"
       profile.premiumSince = null
+      profile.stripeSubscriptionId = null
     }
 
     await profile.save()

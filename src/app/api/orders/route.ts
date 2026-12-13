@@ -3,18 +3,14 @@ import type { QueryFilter } from "mongoose"
 import {
   badRequest,
   created,
-  fail,
   handleUnexpected,
   okList,
-  readJsonBody,
-  validationError,
 } from "@/lib/api"
 import { parseRoles, requireRole } from "@/lib/auth-guard"
 import { connectToDatabase } from "@/lib/db"
+import { prepareOrderDraft } from "@/lib/order-draft"
 import { ORDER_STATUSES } from "@/lib/orders"
-import { orderCreateSchema } from "@/lib/validators"
 import { Order } from "@/models/order"
-import { Pizza } from "@/models/pizza"
 
 /**
  * GET /api/orders
@@ -86,97 +82,25 @@ export async function POST(request: Request) {
 
     await connectToDatabase()
 
-    const body = await readJsonBody(request)
-    if (!body) {
-      return badRequest("Request body must be a JSON object")
+    const prepared = await prepareOrderDraft(request, guard.session.user)
+    if ("response" in prepared) {
+      return prepared.response
     }
 
-    const parsed = orderCreateSchema.safeParse(body)
-    if (!parsed.success) {
-      return validationError(parsed.error.issues)
-    }
-
-    // Delivery must be today or later, at most 30 days out. Dates are stored at
-    // UTC midnight so "Dec 15" is the same day for every server.
-    const deliveryDate = new Date(`${parsed.data.deliveryDate}T00:00:00.000Z`)
-    const today = new Date()
-    today.setUTCHours(0, 0, 0, 0)
-    const latest = new Date(today)
-    latest.setUTCDate(latest.getUTCDate() + 30)
-
-    if (Number.isNaN(deliveryDate.getTime())) {
-      return badRequest("Provide a valid delivery date")
-    }
-    if (deliveryDate < today) {
-      return badRequest("The delivery date cannot be in the past")
-    }
-    if (deliveryDate > latest) {
-      return badRequest("Orders can be scheduled at most 30 days ahead")
-    }
-
-    // Merge duplicate lines, then load every pizza in one query.
-    const quantities = new Map<string, number>()
-    for (const item of parsed.data.items) {
-      const quantity = Math.min(20, (quantities.get(item.pizzaId) ?? 0) + item.quantity)
-      quantities.set(item.pizzaId, quantity)
-    }
-
-    const pizzas = await Pizza.find({ _id: { $in: [...quantities.keys()] } })
-    const byId = new Map(pizzas.map((pizza) => [pizza.id, pizza]))
-
-    for (const pizzaId of quantities.keys()) {
-      const pizza = byId.get(pizzaId)
-      if (!pizza) {
-        return badRequest("One of the selected pizzas no longer exists")
-      }
-      if (!pizza.isAvailable) {
-        return badRequest(`${pizza.name} is currently unavailable`)
-      }
-      if (pizza.status !== "approved") {
-        return badRequest(`${pizza.name} is not available for ordering`)
-      }
-      // A vendor account can shop elsewhere, but not from its own kitchen.
-      if (pizza.vendorId === guard.session.user.id) {
-        return fail(403, "You cannot order your own menu items")
-      }
-    }
-
-    const vendorIds = new Set(
-      pizzas
-        .map((pizza) => pizza.vendorId)
-        .filter((value): value is string => typeof value === "string")
-    )
-
-    if (vendorIds.size > 1) {
-      return badRequest("One order can only contain pizzas from one restaurant")
-    }
-
-    const items = [...quantities.entries()].map(([pizzaId, quantity]) => {
-      const pizza = byId.get(pizzaId)!
-      return {
-        pizzaId,
-        name: pizza.name,
-        price: pizza.price,
-        quantity,
-        imageUrl: pizza.imageUrl,
-      }
-    })
-
-    const total = Math.round(
-      items.reduce((sum, item) => sum + item.price * item.quantity, 0) * 100
-    ) / 100
-
+    const { draft } = prepared
     const order = await Order.create({
-      userId: guard.session.user.id,
-      customerName: guard.session.user.name,
-      customerEmail: guard.session.user.email,
-      vendorId: vendorIds.size === 1 ? [...vendorIds][0] : null,
-      items,
-      total,
-      deliveryDate,
-      address: parsed.data.address,
-      phone: parsed.data.phone,
-      notes: parsed.data.notes,
+      userId: draft.userId,
+      customerName: draft.customerName,
+      customerEmail: draft.customerEmail,
+      vendorId: draft.vendorId,
+      items: draft.items,
+      total: draft.total,
+      deliveryDate: draft.deliveryDate,
+      address: draft.address,
+      phone: draft.phone,
+      notes: draft.notes,
+      paymentMethod: "cash",
+      paymentStatus: "unpaid",
       history: [
         { status: "pending", at: new Date(), by: guard.session.user.id },
       ],

@@ -5,6 +5,7 @@ export type SubscriptionPlan = "free" | "premium"
  * is represented as `null` (not a magic number) so the UI can say "Unlimited".
  */
 export const FREE_MENU_LIMIT = 3
+export const PREMIUM_MONTHLY_CENTS = 1900
 
 export function menuLimitFor(plan: string): number | null {
   return plan === "premium" ? null : FREE_MENU_LIMIT

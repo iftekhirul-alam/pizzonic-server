@@ -55,6 +55,14 @@ const vendorProfileSchema = new Schema(
       type: Date,
       default: null,
     },
+    stripeCustomerId: {
+      type: String,
+      default: null,
+    },
+    stripeSubscriptionId: {
+      type: String,
+      default: null,
+    },
   },
   {
     timestamps: true,

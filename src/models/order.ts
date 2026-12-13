@@ -52,6 +52,18 @@ const orderSchema = new Schema(
     address: { type: String, required: true, trim: true, maxlength: 200 },
     phone: { type: String, default: "", trim: true, maxlength: 30 },
     notes: { type: String, default: "", trim: true, maxlength: 500 },
+    paymentMethod: {
+      type: String,
+      enum: ["cash", "stripe"],
+      default: "cash",
+    },
+    paymentStatus: {
+      type: String,
+      enum: ["unpaid", "paid", "refunded"],
+      default: "unpaid",
+    },
+    stripeSessionId: { type: String, default: null, index: true },
+    paidAt: { type: Date, default: null },
     history: { type: [historyEntrySchema], default: [] },
   },
   {
