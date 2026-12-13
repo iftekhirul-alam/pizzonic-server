@@ -1,6 +1,6 @@
 import { mongodbAdapter } from "@better-auth/mongo-adapter"
 import { betterAuth } from "better-auth"
-import { admin } from "better-auth/plugins"
+import { admin, bearer, jwt } from "better-auth/plugins"
 
 import { env } from "@/lib/env"
 import { mongoClient } from "@/lib/mongo-client"
@@ -47,12 +47,26 @@ export const auth = betterAuth({
     updateAge: 60 * 60 * 24, // extend once per day of activity
   },
 
-  // Adds `role` / `banned` to the user document plus the admin-only endpoints.
-  // New sign-ups become customers; admins can promote them to vendor/admin.
+  // Adds `role` / `banned` to the user document, Bearer token parsing, and
+  // short-lived EdDSA JWTs via `/api/auth/token` + `/api/auth/jwks`.
   plugins: [
     admin({
       defaultRole: "customer",
       roles,
+    }),
+    bearer(),
+    jwt({
+      jwt: {
+        issuer: env.BETTER_AUTH_URL,
+        audience: env.CLIENT_ORIGINS,
+        expirationTime: "15m",
+        definePayload: ({ user }) => ({
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          role: user.role ?? "customer",
+        }),
+      },
     }),
   ],
 })

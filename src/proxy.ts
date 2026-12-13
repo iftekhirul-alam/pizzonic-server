@@ -37,6 +37,7 @@ function applyCorsHeaders(response: NextResponse, origin: string) {
     "Access-Control-Allow-Headers",
     "Content-Type, Authorization"
   )
+  response.headers.set("Access-Control-Expose-Headers", "set-auth-jwt")
   response.headers.append("Vary", "Origin")
 }
 
