@@ -1,5 +1,5 @@
 import { badRequest, created, fail, handleUnexpected } from "@/lib/api"
-import { requireVendorOrAdmin } from "@/lib/auth-guard"
+import { requireRole } from "@/lib/auth-guard"
 import { env } from "@/lib/env"
 
 const MAX_BYTES = 5 * 1024 * 1024
@@ -7,13 +7,13 @@ const MAX_BYTES = 5 * 1024 * 1024
 /**
  * POST /api/uploads — proxy a menu image to ImgBB.
  *
- * The key stays on the server; the browser only ever sees the final URL. Vendors
- * upload from the Add Menu Item form, and admins can do the same while fixing a
- * listing.
+ * The key stays on the server; the browser only ever sees the final URL.
+ * Any signed-in account may upload: vendors use it for menu items, and every
+ * user can set a profile photo the same way.
  */
 export async function POST(request: Request) {
   try {
-    const guard = await requireVendorOrAdmin(request)
+    const guard = await requireRole(request, ["customer", "vendor", "admin"])
     if ("response" in guard) {
       return guard.response
     }
@@ -25,7 +25,12 @@ export async function POST(request: Request) {
       )
     }
 
-    const form = await request.formData()
+    let form: FormData
+    try {
+      form = await request.formData()
+    } catch {
+      return badRequest("Request body must be multipart/form-data")
+    }
     const file = form.get("file")
 
     if (!(file instanceof File)) {
