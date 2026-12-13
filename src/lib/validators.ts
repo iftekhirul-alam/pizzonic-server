@@ -87,6 +87,7 @@ export const pizzaListQuerySchema = z.object({
   status: z.enum(["all", "pending", "approved", "rejected"]).optional(),
   /** `true` returns pizzas promoted by Premium vendors (homepage placement). */
   featured: z.enum(["true", "false"]).optional(),
+  sort: z.enum(["name", "price_asc", "price_desc"]).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 })

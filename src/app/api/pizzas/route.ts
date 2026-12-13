@@ -45,6 +45,7 @@ export async function GET(request: Request) {
       mine,
       status,
       featured,
+      sort,
       page,
       limit,
     } = parsed.data
@@ -124,9 +125,16 @@ export async function GET(request: Request) {
       filter.categoryId = categoryDoc._id
     }
 
+    const sortSpec: Record<string, 1 | -1> =
+      sort === "price_asc"
+        ? { price: 1, name: 1 }
+        : sort === "price_desc"
+          ? { price: -1, name: 1 }
+          : { name: 1 }
+
     const [pizzas, total] = await Promise.all([
       Pizza.find(filter)
-        .sort({ name: 1 })
+        .sort(sortSpec)
         .skip((page - 1) * limit)
         .limit(limit)
         .populate("category", "name slug"),
