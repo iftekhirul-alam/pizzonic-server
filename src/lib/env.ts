@@ -35,6 +35,8 @@ const envSchema = z.object({
   // Optional: Google login stays hidden/disabled until both are set.
   GOOGLE_CLIENT_ID: optionalSecret,
   GOOGLE_CLIENT_SECRET: optionalSecret,
+  // Optional: menu item image uploads. Without it the API explains what to add.
+  IMGBB_API_KEY: optionalSecret,
 })
 
 const parsed = envSchema.safeParse(process.env)

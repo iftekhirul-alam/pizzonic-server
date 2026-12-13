@@ -164,7 +164,17 @@ async function main() {
 
     await Pizza.findOneAndUpdate(
       { slug: fields.slug },
-      { $set: { ...fields, categoryId } },
+      {
+        $set: {
+          ...fields,
+          categoryId,
+          location: "Naples District",
+          images: [fields.imageUrl],
+          imageUrl: fields.imageUrl,
+          status: "approved",
+          rejectionReason: "",
+        },
+      },
       { upsert: true, returnDocument: "after" }
     )
   }

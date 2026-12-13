@@ -11,9 +11,11 @@ import {
   readJsonBody,
   validationError,
 } from "@/lib/api"
-import { parseRoles, requireRole, requireVendorOrAdmin } from "@/lib/auth-guard"
+import { auth } from "@/lib/auth"
+import { parseRoles, requireVendorOrAdmin } from "@/lib/auth-guard"
 import { connectToDatabase } from "@/lib/db"
 import { withVendorInfo } from "@/lib/pizza-json"
+import { normalizeImages } from "@/lib/pizza-images"
 import { menuLimitFor, FREE_MENU_LIMIT } from "@/lib/plans"
 import { escapeRegex, isObjectId } from "@/lib/query"
 import { toSlug } from "@/lib/slug"
@@ -35,19 +37,45 @@ export async function GET(request: Request) {
       return validationError(parsed.error.issues)
     }
 
-    const { search, category, available, mine, featured, page, limit } =
-      parsed.data
+    const {
+      search,
+      category,
+      location,
+      available,
+      mine,
+      status,
+      featured,
+      page,
+      limit,
+    } = parsed.data
     const filter: QueryFilter<typeof Pizza> = {}
+
+    // Admins moderate every item; vendors manage their own; the public only
+    // ever sees approved items.
+    const session = await auth.api
+      .getSession({ headers: request.headers })
+      .catch(() => null)
+    const roles = parseRoles(session?.user.role)
+    const isAdmin = roles.includes("admin")
 
     let ownedVendorId: string | undefined
     if (mine === "true") {
-      const guard = await requireRole(request, ["vendor"])
-      if ("response" in guard) {
-        return guard.response
+      if (!session || !roles.includes("vendor")) {
+        return fail(403, "You do not have access to this resource")
       }
 
-      ownedVendorId = guard.session.user.id
+      ownedVendorId = session.user.id
       filter.vendorId = ownedVendorId
+    }
+
+    // `status=all` is the admin moderation view (it includes house items and
+    // every vendor's submissions). Anybody else is pinned to public items.
+    const managing = mine === "true" || (isAdmin && status !== undefined)
+
+    if (isAdmin && status && status !== "all") {
+      filter.status = status
+    } else if (!managing) {
+      filter.status = "approved"
     }
 
     if (search) {
@@ -55,8 +83,17 @@ export async function GET(request: Request) {
       filter.$or = [{ name: pattern }, { description: pattern }]
     }
 
+    if (location) {
+      // Case-insensitive exact match keeps "Naples" and "naples" together.
+      filter.location = new RegExp(`^${escapeRegex(location)}$`, "i")
+    }
+
     if (available) {
       filter.isAvailable = available === "true"
+    } else if (!managing) {
+      // The public menu shows active items only. Admin and vendor management
+      // views keep unavailable items visible so they can be restored.
+      filter.isAvailable = true
     }
 
     if (featured === "true") {
@@ -71,6 +108,7 @@ export async function GET(request: Request) {
           ? ownedVendorId
           : { $in: [] }
         : { $in: premiumVendorIds }
+      filter.status = "approved"
       filter.isAvailable = true
     }
 
@@ -144,14 +182,20 @@ export async function POST(request: Request) {
       vendorId = guard.session.user.id
 
       const profile = await ensureVendorProfile(guard.session.user)
-      const limit = menuLimitFor(profile.plan)
+      const menuLimit = menuLimitFor(profile.plan)
 
-      if (limit !== null) {
-        const owned = await Pizza.countDocuments({ vendorId })
-        if (owned >= limit) {
+      if (menuLimit !== null) {
+        // Pending submissions occupy a slot too, otherwise a vendor could
+        // queue an unlimited number of items while review catches up.
+        const used = await Pizza.countDocuments({
+          vendorId,
+          status: { $ne: "rejected" },
+        })
+
+        if (used >= menuLimit) {
           return fail(
             403,
-            `The Free plan allows ${FREE_MENU_LIMIT} menu items. Upgrade to Premium for an unlimited menu.`
+            `The Free plan allows ${FREE_MENU_LIMIT} active menu items. Upgrade to Premium for an unlimited menu.`
           )
         }
       }
@@ -165,6 +209,20 @@ export async function POST(request: Request) {
     const parsed = pizzaCreateSchema.safeParse(body)
     if (!parsed.success) {
       return validationError(parsed.error.issues)
+    }
+
+    const gallery = normalizeImages(parsed.data.images, parsed.data.imageUrl)
+    const location = parsed.data.location.trim()
+
+    // Vendors must upload a picture and say where the kitchen is; these are
+    // the two pieces customers use to choose between restaurants.
+    if (!isAdmin) {
+      if (!gallery.imageUrl) {
+        return badRequest("Upload at least one image for this menu item")
+      }
+      if (location.length < 2) {
+        return badRequest("Add the delivery area or city for this menu item")
+      }
     }
 
     const category = await Category.findById(parsed.data.categoryId)
@@ -183,7 +241,17 @@ export async function POST(request: Request) {
       return conflict(`A pizza with slug "${slug}" already exists`)
     }
 
-    const pizza = await Pizza.create({ ...parsed.data, slug, vendorId })
+    const pizza = await Pizza.create({
+      ...parsed.data,
+      ...gallery,
+      location,
+      slug,
+      vendorId,
+      // Vendor submissions wait for review; house items are live immediately.
+      status: isAdmin ? "approved" : "pending",
+      reviewedBy: isAdmin ? guard.session.user.id : null,
+      reviewedAt: isAdmin ? new Date() : null,
+    })
     await pizza.populate("category", "name slug")
 
     const [data] = await withVendorInfo([pizza])

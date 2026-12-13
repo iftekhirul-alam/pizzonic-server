@@ -8,6 +8,9 @@ import {
 
 import { documentToJson } from "@/models/to-json"
 
+export const PIZZA_STATUSES = ["pending", "approved", "rejected"] as const
+export type PizzaStatus = (typeof PIZZA_STATUSES)[number]
+
 const pizzaSchema = new Schema(
   {
     name: {
@@ -33,6 +36,43 @@ const pizzaSchema = new Schema(
       type: String,
       default: "",
       trim: true,
+    },
+    /** Gallery images. The first image is mirrored into `imageUrl`. */
+    images: {
+      type: [String],
+      default: [],
+    },
+    /** Delivery area / city shown on cards and the item page. */
+    location: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 120,
+      index: true,
+    },
+    /**
+     * Vendor items start as `pending` and only appear on the public menu after
+     * an admin approves them. House items are approved on creation.
+     */
+    status: {
+      type: String,
+      enum: PIZZA_STATUSES,
+      default: "pending",
+      index: true,
+    },
+    rejectionReason: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 300,
+    },
+    reviewedBy: {
+      type: String,
+      default: null,
+    },
+    reviewedAt: {
+      type: Date,
+      default: null,
     },
     price: {
       type: Number,
@@ -75,8 +115,14 @@ const pizzaSchema = new Schema(
   {
     timestamps: true,
     toJSON: documentToJson,
+    /** The assignment spec calls the collection `menuItems`. */
+    collection: "menuItems",
   }
 )
+
+// The public menu is always "approved + available", so this index carries the
+// hottest query. Location filtering gets a second index.
+pizzaSchema.index({ status: 1, isAvailable: 1, location: 1 })
 
 // Speeds up the `?search=` filter used by the menu endpoints.
 pizzaSchema.index({ name: "text", description: "text" })

@@ -45,6 +45,8 @@ export const pizzaCreateSchema = z.object({
   slug: slugSchema.optional(),
   description: z.string().trim().max(1000).default(""),
   imageUrl: imageUrlSchema.default(""),
+  images: z.array(z.string().trim().min(1).max(2000)).max(5).default([]),
+  location: z.string().trim().max(120).default(""),
   price: z.coerce.number().min(0).max(1000),
   categoryId: objectIdSchema,
   ingredients: z
@@ -61,20 +63,28 @@ export const pizzaUpdateSchema = z.object({
   slug: slugSchema.optional(),
   description: z.string().trim().max(1000).optional(),
   imageUrl: imageUrlSchema.optional(),
+  images: z.array(z.string().trim().min(1).max(2000)).max(5).optional(),
+  location: z.string().trim().max(120).optional(),
   price: z.coerce.number().min(0).max(1000).optional(),
   categoryId: objectIdSchema.optional(),
   ingredients: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
   isAvailable: z.boolean().optional(),
   isVegetarian: z.boolean().optional(),
   isSpicy: z.boolean().optional(),
+  /** Admin-only: approve or reject a vendor submission. */
+  status: z.enum(["pending", "approved", "rejected"]).optional(),
+  rejectionReason: z.string().trim().max(300).optional(),
 })
 
 export const pizzaListQuerySchema = z.object({
   search: z.string().trim().max(80).optional(),
   category: z.string().trim().max(60).optional(),
+  location: z.string().trim().max(120).optional(),
   available: z.enum(["true", "false"]).optional(),
   /** `true` returns only the signed-in vendor's own pizzas. */
   mine: z.enum(["true", "false"]).optional(),
+  /** Admin moderation: `all`, or one moderation state. */
+  status: z.enum(["all", "pending", "approved", "rejected"]).optional(),
   /** `true` returns pizzas promoted by Premium vendors (homepage placement). */
   featured: z.enum(["true", "false"]).optional(),
   page: z.coerce.number().int().min(1).default(1),

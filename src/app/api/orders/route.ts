@@ -3,6 +3,7 @@ import type { QueryFilter } from "mongoose"
 import {
   badRequest,
   created,
+  fail,
   handleUnexpected,
   okList,
   readJsonBody,
@@ -69,14 +70,16 @@ export async function GET(request: Request) {
 }
 
 /**
- * POST /api/orders — customers place an order.
+ * POST /api/orders — customers and vendors place an order.
  *
- * Prices and names are copied from the database, never from the request, so a
- * tampered client cannot set its own total.
+ * A vendor may order from other restaurants but never from their own menu, and
+ * admins do not shop on the platform. Prices and names are copied from the
+ * database, never from the request, so a tampered client cannot set its own
+ * total.
  */
 export async function POST(request: Request) {
   try {
-    const guard = await requireRole(request, ["customer"])
+    const guard = await requireRole(request, ["customer", "vendor"])
     if ("response" in guard) {
       return guard.response
     }
@@ -128,6 +131,13 @@ export async function POST(request: Request) {
       }
       if (!pizza.isAvailable) {
         return badRequest(`${pizza.name} is currently unavailable`)
+      }
+      if (pizza.status !== "approved") {
+        return badRequest(`${pizza.name} is not available for ordering`)
+      }
+      // A vendor account can shop elsewhere, but not from its own kitchen.
+      if (pizza.vendorId === guard.session.user.id) {
+        return fail(403, "You cannot order your own menu items")
       }
     }
 
