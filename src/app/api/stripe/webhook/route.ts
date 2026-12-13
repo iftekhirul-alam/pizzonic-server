@@ -7,6 +7,7 @@ import { getStripe, stripeNotConfigured } from "@/lib/stripe"
 import {
   cancelVendorSubscriptionByStripeId,
   fulfillCheckoutSession,
+  recordFailedSubscriptionCheckout,
 } from "@/lib/stripe-fulfillment"
 
 /**
@@ -53,6 +54,12 @@ export async function POST(request: Request) {
 
     if (event.type === "checkout.session.completed") {
       await fulfillCheckoutSession(
+        event.data.object as Stripe.Checkout.Session
+      )
+    }
+
+    if (event.type === "checkout.session.async_payment_failed") {
+      await recordFailedSubscriptionCheckout(
         event.data.object as Stripe.Checkout.Session
       )
     }

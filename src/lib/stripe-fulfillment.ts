@@ -1,8 +1,10 @@
 import type Stripe from "stripe"
 
+import { PREMIUM_MONTHLY_CENTS } from "@/lib/plans"
 import { ensureVendorProfile } from "@/lib/vendor"
 import { Order } from "@/models/order"
 import { PendingCheckout } from "@/models/pending-checkout"
+import { Transaction } from "@/models/transaction"
 import { VendorProfile } from "@/models/vendor-profile"
 
 function extractId(
@@ -12,10 +14,34 @@ function extractId(
   return typeof value === "string" ? value : value.id
 }
 
+async function recordSubscriptionTransaction(
+  session: Stripe.Checkout.Session,
+  userId: string,
+  status: "pending" | "succeeded" | "failed"
+) {
+  const amount =
+    Math.round((session.amount_total ?? PREMIUM_MONTHLY_CENTS)) / 100
+
+  await Transaction.findOneAndUpdate(
+    { stripeSessionId: session.id },
+    {
+      $setOnInsert: {
+        vendorId: userId,
+        plan: "premium",
+        amount,
+        currency: (session.currency ?? "usd").toLowerCase(),
+        stripeSessionId: session.id,
+        stripeSubscriptionId: extractId(session.subscription),
+        status,
+      },
+    },
+    { upsert: true, returnDocument: "after" }
+  )
+}
+
 /**
  * Idempotently convert a completed Stripe Checkout session into either a paid
- * `Order` or an active Vendor Premium plan. Safe if called by both the browser
- * return page (`/api/stripe/verify`) and the webhook (`/api/stripe/webhook`).
+ * `Order` or an active Vendor Premium plan (plus an immutable `Transaction`).
  */
 export async function fulfillCheckoutSession(session: Stripe.Checkout.Session) {
   const kind = session.metadata?.kind
@@ -81,10 +107,33 @@ export async function fulfillCheckoutSession(session: Stripe.Checkout.Session) {
       extractId(session.subscription) ?? profile.stripeSubscriptionId
     await profile.save()
 
+    await recordSubscriptionTransaction(
+      session,
+      userId,
+      session.payment_status === "paid" ||
+        session.payment_status === "no_payment_required"
+        ? "succeeded"
+        : "pending"
+    )
+
     return { kind: "subscription" as const, profile }
   }
 
   throw new Error("Unrecognised Stripe checkout session")
+}
+
+export async function recordFailedSubscriptionCheckout(
+  session: Stripe.Checkout.Session
+) {
+  if (session.metadata?.kind !== "subscription" || !session.metadata?.userId) {
+    return
+  }
+
+  await recordSubscriptionTransaction(
+    session,
+    session.metadata.userId,
+    "failed"
+  )
 }
 
 export async function cancelVendorSubscriptionByStripeId(
